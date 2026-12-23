@@ -6,10 +6,86 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.image as mpimg
 
+img = cv2.imread(r"imaegs\cali_logi.jpg")
+# a_iphone_from_paper_cali = 1046 #need to calibrate the camera first to find a !!!
+A = 712.5 #from the calibration (Z*L/W)
+THETA = ?? #the angle of the camera from the perpendicular to the ground
+H = ?? #the hight of the camera from the ground 
+Ball_Radius = 2.5  # the radius of the ball
 
-img = cv2.imread(r"imaegs\ball_cross.jpg")
-a_iphone_from_paper_cali = 1046 #need to calibrate the camera first to find a !!!
+# W = 8
+# Z = 15
+# L = 380
 
+#def calibration_general():
+    # yh = 1280/2 - ??       the horizontal line in the image
+    # x1 = ?? - 960/2
+    # y1 = 1280/2 - ??
+    # x2 = ?? - 960/2
+    # y2 = 1280/2 - ??
+    # y = 2.5 (the radius of the ball)
+    # a = a from the calibration (Z*L/W)
+    # theta = the angle of the camera from the perpendicular to the ground
+    # h = the hight of the camera from the ground 
+
+    # z_close = (A*(y-H)*math.cos(THETA) - y1*(H-y)*math.sin(THETA))/(y1*math.cos(THETA) - A*math.sin(THETA))
+    # x_close = (x1 *((H-y)*math.sin(THETA) + math.cos(THETA)*z_close))/A
+
+
+    # z_far = (A*(y-H)*math.cos(THETA) - y2*(H-y)*math.sin(THETA))/(y2*math.cos(THETA) - A*math.sin(THETA))
+    # x_far = (x2 *((H-y)*math.sin(THETA) + math.cos(THETA)*z_far))/A
+
+    # print("x_close:", x_close, "z_close:", z_close)
+    # print("x_far:", x_far, "z_far:", z_far)
+
+    # print("Distance between close and far points:", euclidean((x_close, z_close), (x_far, z_far)))
+
+def calculate_target_in_gefen_cordinates(target_g_cor: tuple, hole_g_cor: tuple):
+    x_target_g = target_g_cor[0]
+    y_target_g = target_g_cor[1]
+
+    x_hole_g = hole_g_cor[0]
+    y_hole_g = hole_g_cor[1]
+
+    m = (y_hole_g - y_target_g)/(x_hole_g - x_target_g)
+    y0 = y_target_g - m*x_target_g
+    a = m**2 + 1
+    b = -2*y_target_g*m -2*m*y0 - 2*x_target_g
+    c = y_target_g**2 + y0**2 + x_target_g**2 - 2*y0*y_target_g - 4*Ball_Radius**2
+    delta = b**2 - 4*a*c
+    x_wanted_1 = (-b + math.sqrt(delta))/(2*a)
+    x_wanted_2 = (-b - math.sqrt(delta))/(2*a)
+    y_wanted_1 = m*x_wanted_1 + y0
+    y_wanted_2 = m*x_wanted_2 + y0
+    d1 = euclidean((x_wanted_1, y_wanted_1), (x_hole_g, y_hole_g))
+    d2 = euclidean((x_wanted_2, y_wanted_2), (x_hole_g, y_hole_g))
+    if d1 > d2:
+        return (x_wanted_1, y_wanted_1)
+    else:
+        return (x_wanted_2, y_wanted_2)
+
+
+def matrix_change_from_gefen_to_camera(white_gefen_cor: tuple, white_cam_cor: tuple, target_gefen_cor: tuple, target_cam_cor: tuple):
+    x_w_g = white_gefen_cor[0]
+    y_w_g = white_gefen_cor[1]
+
+    x_t_g = target_gefen_cor[0]
+    y_t_g = target_gefen_cor[1]
+
+    x_w_c = white_cam_cor[0]
+    y_w_c = white_cam_cor[1]
+
+    x_t_c = target_cam_cor[0]
+    y_t_c = target_cam_cor[1]
+
+    b = (x_w_g * x_t_c - x_w_c * x_t_g)/(y_w_c * x_t_c - y_t_c * x_w_c)
+    a = (x_t_g - b * y_t_c)/x_t_c
+
+    d = (y_w_g * x_t_c - x_w_c * y_t_g)/(y_w_c * x_t_c - y_t_c * x_w_c)
+    c = (y_t_g - d * y_t_c)/x_t_c
+
+    return np.array([[a, b], [c, d]])
+    
 
 def detects_center_balls(image):  #parametrs of hough circles can change to detect the balls better
     arr = np.asarray(image)
@@ -29,7 +105,7 @@ def detects_center_balls(image):  #parametrs of hough circles can change to dete
     if circles is not None:
         circles = np.round(circles[0, :]).astype("int")
         for (x, y, r) in circles:
-            centers.append((x, y))
+            centers.append((x, y, r))
 
             cv2.circle(image, (x, y), r, (0, 255, 0), 4)
             cv2.rectangle(image, (x - 5, y - 5), (x + 5, y + 5), (0, 128, 255), -1)
@@ -37,31 +113,102 @@ def detects_center_balls(image):  #parametrs of hough circles can change to dete
     return centers
 
 
-def calibration_general():
-    # yh = 1280/2 - ??       the horizontal line in the image
-    # x1 = ?? - 960/2
-    # y1 = 1280/2 - ??
-    # x2 = ?? - 960/2
-    # y2 = 1280/2 - ??
-    # y = 2.5 (the radius of the ball)
-    # a = a from the calibration (Z*L/W)
-    # theta = the angle of the camera from the perpendicular to the ground
-    # h = the hight of the camera from the ground 
+def calibrated_centers_with_good_radius(centers):
+    calibrated_centers = []
+    Ball_Radius = 2.5  # the radius of the ball
+    for center in centers:
+        x_im_center = center[0] - 960/2
+        y_im_center = 1280/2 - center[1]
+        x_im_edge = center[0]+center[2] - 960/2
+        y_im_edge = 1280/2 - center[1]
 
-    z_close = (a*(y-h)*math.cos(theta) - y1*(h-y)*math.sin(theta))/(y1*math.cos(theta) - a*math.sin(theta))
-    x_close = (x1 *((h-y)*math.sin(theta) + math.cos(theta)*z_close))/a
+    
+        z_center = (A*(Ball_Radius-H)*math.cos(THETA) - y_im_center*(H-Ball_Radius)*math.sin(THETA))/(y_im_center*math.cos(THETA) - A*math.sin(THETA))
+        x_center = (x_im_center *((H-Ball_Radius)*math.sin(THETA) + math.cos(THETA)*z_center))/A
+        
+    
+        z_edge = (A*(Ball_Radius-H)*math.cos(THETA) - y_im_edge*(H-Ball_Radius)*math.sin(THETA))/(y_im_edge*math.cos(THETA) - A*math.sin(THETA))
+        x_edge = (x_im_edge *((H-Ball_Radius)*math.sin(THETA) + math.cos(THETA)*z_edge))/A
+
+        if (Ball_Radius - 0.5) <= euclidean((x_center, z_center), (x_edge, z_edge)) <= (Ball_Radius + 0.5):
+            calibrated_centers.append((x_center, z_center))
+
+    return calibrated_centers
 
 
-    z_far = (a*(y-h)*math.cos(theta) - y2*(h-y)*math.sin(theta))/(y2*math.cos(theta) - a*math.sin(theta))
-    x_far = (x2 *((h-y)*math.sin(theta) + math.cos(theta)*z_far))/a
+def find_white_center_camera(calibrated_centers):
+    min = float('inf')
+    for center in calibrated_centers:
+        distance = math.sqrt(center[0]**2 + center[1]**2)
+        if distance < min:
+            min = distance
+            white_center = center
 
-    print("x_close:", x_close, "z_close:", z_close)
-    print("x_far:", x_far, "z_far:", z_far)
+    return white_center
 
-    print("Distance between close and far points:", euclidean((x_close, z_close), (x_far, z_far)))
 
-centers = detects_center_balls(img)
+def find_target_center_camera(calibrated_centers, white_center,hit_d):
+    target_center = (float('inf'),float('inf'))
+    for center in calibrated_centers:
+        distance = euclidean(center, white_center)
+        if hit_d - 1 < distance < hit_d + 1:
+            if abs(center[0]) < abs(target_center[0]):
+                target_center = center
+
+    return target_center
+
+
+def camera_target_and_white_cor(image,hit_d):
+    centers = detects_center_balls(image)
+    calibrated_centers = calibrated_centers_with_good_radius(centers)
+    white_center = find_white_center_camera(calibrated_centers)
+    target_center = find_target_center_camera(calibrated_centers, white_center, hit_d)
+
+    return white_center, target_center
+
+
+def align(hit_cam_cor, white_cam_cor):
+    pass
+
+
+def main():
+
+    target_gefen_cor = (0,0)
+    hole_gefen_cor = (0,0)          #add from gefen's function 
+    white_gefen_cor = (0,0)
+
+
+    "stages:"
+    "1. calibrate from img to real life and filter unnecessary circels"
+    "2. calculate hit cordinates in gefen's"
+    "3. convert hit gefen's cordinates to hit camera cordinates"
+    "4. align"
+
+
+    "1:"
+    hit_d = euclidean(target_gefen_cor, white_gefen_cor)
+    white_cam_cor, target_cam_cor = camera_target_and_white_cor(img, hit_d)
+
+
+    "2:"
+    hit_gefen_cor = calculate_target_in_gefen_cordinates(target_gefen_cor, hole_gefen_cor)
+
+
+    "3:"
+    M = matrix_change_from_gefen_to_camera(white_gefen_cor, white_cam_cor, hit_gefen_cor, target_cam_cor)
+    hit_cam_cor = np.dot(M, hit_gefen_cor)
+
+
+    "4: align"
+    
+    
+if __name__ == '__main__':
+    main()
+
+# centers = detects_center_balls(img)
 # plt.plot(centers[0][0], centers[0][1], marker='o', color="red", markersize=2)
 # plt.plot(centers[1][0], centers[1][1], marker='o', color="red", markersize=2)
 plt.imshow(img)
 plt.show()
+
+
