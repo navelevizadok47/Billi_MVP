@@ -37,12 +37,12 @@ def preProcessing(img):
 
     print(imgGray.shape)
     # 2 - Denoise image
-    imgBlur = cv2.fastNlMeansDenoising(imgGray, h=10)
+    imgBlur = cv2.fastNlMeansDenoising(imgGray, h=50)
     # imgBlur2 = cv2.GaussianBlur(imgGray,(5,5),1)  # another way of denoising
 
     # 3 - Removing unnecessary details such as writing
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    morph = cv2.morphologyEx(imgBlur, cv2.MORPH_CLOSE, kernel, iterations=5)
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (50, 50))
+    morph = cv2.morphologyEx(imgBlur, cv2.MORPH_CLOSE, kernel, iterations=3)
 
     # 4 - Edge detection using canny
     imgCanny = cv2.Canny(morph, 75, 200)
