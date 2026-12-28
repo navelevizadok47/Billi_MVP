@@ -168,7 +168,20 @@ def camera_target_and_white_cor(image,hit_d):
 
 
 def align(hit_cam_cor, white_cam_cor):
-    pass
+    if  -0.2<white_cam_cor[0]<0.2 and -0.2<hit_cam_cor[0]< 0.2:
+        return ("good",0)
+
+    if white_cam_cor[0] < 0:
+        return ("Left", abs(white_cam_cor[0]))
+    
+    if white_cam_cor[0] > 0 :
+        return ("Right", white_cam_cor[0])
+
+    if white_cam_cor[0] == 0 and hit_cam_cor[0] != 0:
+        theta = math.atan(hit_cam_cor[0], hit_cam_cor[1] - white_cam_cor[1])
+        return ("Turn", theta)
+
+     
 
 
 def main():
@@ -200,15 +213,11 @@ def main():
 
 
     "4: align"
+    command = align(hit_cam_cor, white_cam_cor)
+    "call_shchori_function(command)"
     
     
 if __name__ == '__main__':
     main()
-
-# centers = detects_center_balls(img)
-# plt.plot(centers[0][0], centers[0][1], marker='o', color="red", markersize=2)
-# plt.plot(centers[1][0], centers[1][1], marker='o', color="red", markersize=2)
-plt.imshow(img)
-plt.show()
 
 
