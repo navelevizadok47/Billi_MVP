@@ -16,6 +16,7 @@ SCREEN_WIDTH = TABLE_WIDTH * 4
 SCREEN_HEIGHT = TABLE_HEIGHT * 4
 
 
+
 #->
 def remove_no_green_pixels(img):
     x_p = int(960/2 + 60)
@@ -295,6 +296,25 @@ def convert_to_binary_img_black(img):
 
 #->
 
+def detect_striped_or_full(img):
+    hsv_img = cv2.cvtColor(img, cv2.COLOR_BGR2HSV_FULL)
+    white_pixels_counter = 0
+
+    for i in range(hsv_img.shape[0]):
+        for j in range(hsv_img.shape[1]):
+            if hsv_img[i, j, 2] >= 230 and hsv_img[i, j, 1] <= 60:
+                white_pixels_counter += 1
+
+
+    #print(white_pixels_counter)
+    #cv2.imshow('b', img)
+    #cv2.waitKey(0)
+    #cv2.destroyAllWindows()
+
+    return white_pixels_counter
+
+
+
 def calc_threshold(lst_ball_images_and_boxes):
     whites = []
     for ball_img in lst_ball_images_and_boxes:
@@ -307,83 +327,45 @@ def calc_threshold(lst_ball_images_and_boxes):
     white_im = lst_ball_images_and_boxes[index_im][0]
     width_w , height_w = white_im.shape[0:2] 
 
-    plt.imshow(white_im)
-    plt.show()
+    # plt.imshow(white_im)
+    # plt.show()
 
     thresh_im =  white_im[int((width_w//2)-3) : int((width_w//2)+3) , int((height_w//2)-3) : int((height_w//2)+3)]
-    plt.imshow(thresh_im)
-    plt.show()
+
+    # plt.imshow(thresh_im)
+    # plt.show()
 
     min_thresh = math.inf
+    im_thresh_hsv = cv2.cvtColor(thresh_im, cv2.COLOR_BGR2HSV_FULL)
     for i in range(6):
         for j in range(6):
-            if (int(thresh_im[i, j][0]) + int(thresh_im[i, j][1]) + int(thresh_im[i, j][2])) < min_thresh:
-                min_thresh = int(thresh_im[i, j][0]) + int(thresh_im[i, j][1]) + int(thresh_im[i, j][2])
+            print(im_thresh_hsv[i, j])
 
     
     print(min_thresh)
     return min_thresh
 
 
-def striped_full_or_white(lst_ball_images_and_boxes, lst_stripped_balls, lst_full_balls, black_ball):
-    white_ball = (0, 0)
-    count_stripped = 0
-    count_full = 0
-    balls_white_value = []
-    thresh = calc_threshold(lst_ball_images_and_boxes)
-        
-    i = 0
-    for ball_img in lst_ball_images_and_boxes:
-        bi_img = convert_to_binary_img_white(ball_img[0],thresh)  # only black and white
+def striped_full_or_white(lst_ball_images_and_boxes, black_ball):
+    striped = {}
+    full = {}
 
-        # cv2.imshow('binary Image (Weighted)', ball_img[0])
-        # cv2.waitKey(0)
-        # cv2.destroyAllWindows()
-        # cv2.imshow('binary Image (Weighted)', bi_img)
-        # cv2.waitKey(0)
-        # cv2.destroyAllWindows()
-        
-        balls_white_value.append(int(np.sum(bi_img)))
-        
-
-    copy_whites = copy.deepcopy(balls_white_value)
-    copy_whites.sort(key=lambda x: x)
-
-    print("whites list   " , copy_whites)
-
-    max_white = copy_whites[-1]
-    third_max = copy_whites[-3]
-    min_white = copy_whites[0]
-    if third_max < (max_white + min_white) / 2:
-        third_max = max_white
-    mid = (third_max + min_white) / 2 
-
-    for j in range(len(lst_ball_images_and_boxes)):
-        ball_box = lst_ball_images_and_boxes[j][1]
+    for i in range(len(lst_ball_images_and_boxes)):
+        ball_box = lst_ball_images_and_boxes[i][1]
         center = find_center_box(ball_box)
-        im = lst_ball_images_and_boxes[j][0]
+        im = lst_ball_images_and_boxes[i][0]
+        white_value = detect_striped_or_full(im)
+        if white_value > 15:
+            striped[white_value] = center
+        else:
+            if center != black_ball:
+                full[white_value] = center
 
-        if balls_white_value[j] >= max_white:
-            white_ball = center
-            print("sum_white: ", balls_white_value[j], "type: white")
+    sorted(striped.keys()) # sort from big to small
+    sorted(full.keys())
 
-        elif mid <= balls_white_value[j] < max_white:
-            lst_stripped_balls[count_stripped] = center
-            count_stripped += 1
-            print("sum_white: ", balls_white_value[j], "type: stripped", "center: ", center)
+    return list(striped.values())[: -1], list(full.values()), list(striped.values())[-1]
 
-        elif center != black_ball:
-            lst_full_balls[count_full] = center
-            count_full += 1
-            print("sum_white: ", balls_white_value[j], "type: full", "center: ", center)
-
-
-        cv2.imshow('binary Image (Weighted)', im)
-        cv2.waitKey(0)
-        cv2.destroyAllWindows()
-        
-
-    return lst_stripped_balls, lst_full_balls, white_ball
 # ->
 def detect_black(lst_ball_images):
     min_white = 100000000
@@ -404,36 +386,22 @@ def detect_black(lst_ball_images):
 
     return black_ball
 
-def create_lst_balls():
-    lst_ball_types = []
-    for i in range(0, 20):
-        lst_ball_types.append((0, 0))
-    return lst_ball_types
-
-def combine_lists(white_ball, black_ball, lst_stripped_balls, lst_full_balls):
-    lst_all_balls = []
-    lst_all_balls.append(white_ball)
-    for ball in lst_stripped_balls:
-        lst_all_balls.append(ball)
-    lst_all_balls.append(black_ball)
-    for ball in lst_full_balls:
-        lst_all_balls.append(ball)
-    return lst_all_balls
 
 def ball_detection(img, model):
-    lst_stripped_balls = create_lst_balls()
-    lst_full_balls = create_lst_balls()
-    white_ball = (0, 0)
     black_ball = (0, 0)
 
     result = yolo_find_balls(img, model)
     lst_ball_images_and_boxes = separate_balls(result,img)
     lst_ball_images_and_boxes = shade_check(lst_ball_images_and_boxes)
     black_ball = detect_black(lst_ball_images_and_boxes)
-    lst_stripped_balls, lst_full_balls, white_ball = striped_full_or_white(lst_ball_images_and_boxes, lst_stripped_balls,
-                                                                       lst_full_balls, black_ball)
-    lst_all_balls_pixels = combine_lists(white_ball, black_ball, lst_stripped_balls, lst_full_balls)
-    return lst_all_balls_pixels
+
+    lst_stripped_balls, lst_full_balls, white_ball = striped_full_or_white(lst_ball_images_and_boxes, black_ball)
+    print(lst_stripped_balls)
+    print(lst_full_balls)
+    print(white_ball)
+    print(black_ball)
+
+    return lst_stripped_balls, lst_full_balls, white_ball, black_ball
 
 def ball_lst_from_pixel_to_cm(lst_all_balls_pixels):
     new_lst = []
