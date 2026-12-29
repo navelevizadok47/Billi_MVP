@@ -4,6 +4,9 @@ from ultralytics import YOLO
 import copy
 from scipy import signal
 import time
+import matplotlib.pyplot as plt
+import math
+
 
 
 
@@ -15,10 +18,27 @@ SCREEN_HEIGHT = TABLE_HEIGHT * 4
 
 #->
 def remove_no_green_pixels(img):
-    mask = (img[:, :, 1] > 150) & (img[:, :, 0] > 60) & (img[:, :, 2] > 80) & (img[:, :, 2] < 150)
+    x_p = int(960/2 + 60)
+    x_m = int(960/2 - 60)
+    y_p = int(1280/2 + 60)
+    y_m = int(1280/2 - 60)
+
+    green_test = copy.deepcopy(img)[x_m : x_p , y_m : y_p]
+
+    b = green_test[:, :, 0]
+    g = green_test[:, :, 1]
+    r = green_test[:, :, 2]
+
+    b_mean = np.mean(b)
+    g_mean = np.mean(g)
+    r_mean = np.mean(r)
+    
+    mask = ((int(b_mean - 20) < img[:, :, 0]) & (img[:, :, 0] < int(b_mean + 20)) &
+            (int(g_mean - 20) < img[:, :, 1]) & (img[:, :, 1] < int(g_mean + 20)) & 
+            (int(r_mean - 20) < img[:, :, 2]) & (img[:, :, 2] < int(r_mean + 20)))
+    
     out = np.zeros(img.shape[0:3], dtype=int)
     out[mask] = 255
-    
     return out
 
 def preProcessing(imgGray):
@@ -34,8 +54,8 @@ def preProcessing(imgGray):
     # imgBlur2 = cv2.GaussianBlur(imgGray,(5,5),1)  # another way of denoising
 
     # 3 - Removing unnecessary details such as writing
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-    morph = cv2.morphologyEx(imgBlur, cv2.MORPH_CLOSE, kernel, iterations=5)
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (50, 50))
+    morph = cv2.morphologyEx(imgBlur, cv2.MORPH_CLOSE, kernel, iterations=3)
 
     # 4 - Edge detection using canny
     imgCanny = cv2.Canny(morph, 75, 200)
@@ -79,53 +99,6 @@ def cornerDetector(img):
                 maxArea = area
     return corners
 
-def sortCorners(corners):
-    """ A function used to reorder the corners point to
-        match the exact order required for the wrapper function.
-
-        Parameters: corners (array): corners of the paper
-        Returns: sortedCorners(array): returns sortedd array of corners pixel points
-    """
-    # Just reshaping before manuplations
-    corners = corners.reshape((4, 2))
-    # create empty new corners
-    sortedCorners = np.zeros((4, 1, 2), np.int32)
-    # sum each corner width + height => smallest is at the top left[0,0]
-    # biggest will be bottom right [width, height]
-    # we want to make the corner like this order [[0, 0], [width, 0], [0, height], [width, height]]
-    add = corners.sum(1)
-    # smallest
-    sortedCorners[0] = corners[np.argmin(add)]
-    # biggest
-    sortedCorners[3] = corners[np.argmax(add)]
-    # The difference between width - height for the remaining points:
-    #  if the result (height - width) is negative(minimum) => will be at [width, 0]
-    #  if the result (height - width) is positive(maximum) => will be at [0, height]
-    diff = np.diff(corners, axis=1)
-    sortedCorners[1] = corners[np.argmin(diff)]
-    sortedCorners[2] = corners[np.argmax(diff)]
-
-    return sortedCorners
-
-def warper(img, corners, width, height):
-    """ A function used to transform the document into fully flat in x and y directions.
-
-        Parameter: img (matrix): matrix image
-        Parameter: corners (array): corners of the paper
-
-        Returns: corners(array): fully flat in x and y image
-    """
-    # Calling sort corner to satisfy wrapper function
-    corners = sortCorners(corners)
-    # set the points
-    points1 = np.float32(corners)
-    points2 = np.float32([[0, 0], [width, 0], [0, height], [width, height]])
-    # Wrapper transform computer transform matrix
-    matrix = cv2.getPerspectiveTransform(points1, points2)
-    # result
-    result = cv2.warpPerspective(img, matrix, (width, height))
-    return result
-
 #->
 def binary_kernel(img):
     '''
@@ -155,21 +128,46 @@ def format_corners(corners):
         output.append([int(corners[i, 0, 0]), int(corners[i, 0, 1])])
     return [output[1]] + [output[2]] + [output[0]] + [output[3]]
 
+def sort_corners(corners):
+    corners_sorted = [(0,0) for i in range (0,4)]
+
+    for corner in corners:
+        if corner[0] < 960/2 and corner[1] < 1280/2:
+            corners_sorted[0] = corner
+
+        if corner[0] > 960/2 and corner[1] < 1280/2:
+                    corners_sorted[1] = corner
+
+        if corner[0] < 960/2 and corner[1] > 1280/2:
+                    corners_sorted[2] = corner
+
+        if corner[0] > 960/2 and corner[1] > 1280/2:
+                    corners_sorted[3] = corner
+
+    return corners_sorted
+
 def corners_detection(img):
     # Output images size
     width = 960
     height = 1280
     # Reading input images
     new_img = remove_no_green_pixels(img)
-    img = binary_kernel(new_img)
+
+
+    image = binary_kernel(new_img)
     # resizing image (for better quality)
-    img = cv2.resize(img, (width, height))
+    # img = cv2.resize(img, (width, height))
     # Process image before detecting
-    processedImg = preProcessing(img)
+    processedImg = preProcessing(image)
 
     # Get corners points
     corners = cornerDetector(processedImg)
-    return format_corners(corners)
+    corners =  format_corners(corners)
+    for corner in corners:
+        cv2.circle(img, (corner[0], corner[1]), 2, (0, 255, 0), 20)
+  
+
+    return sort_corners(corners)
 
 # ---------------------------------------------
 # Image Transformation
@@ -183,6 +181,37 @@ def four_point_perspective_transformation(src_img, corners):
 
     dst = cv2.warpPerspective(src_img, M, (SCREEN_WIDTH, SCREEN_HEIGHT))
     return dst
+
+def crop_image(image, corners):
+    image_arr = np.array(image)
+
+    # Crop image    
+    image = image_arr[corners[0][1]:corners[2][1],corners[0][0]:corners[1][0]]
+
+    # Convert array to image
+    # image1 = Image.fromarray(image_arr)
+ 
+    return image
+
+def straighten_image(image, corners):
+
+    height, width = image.shape[:2]
+    
+    # Define the rotation center
+    center = (width // 2, height // 2)
+    
+    # Define the rotation angle
+    angle = math.degrees(math.atan((corners[0][0] - corners[2][0])/(corners[2][1] - corners[0][1])))
+
+    # Define the scaling factor
+    scale = 1.0  # No scaling
+    
+    # Get the rotation matrix
+    rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+    
+    # Perform the rotation
+    rotated_image = cv2.warpAffine(image, rotation_matrix, (width, height))
+    return rotated_image
 
 # ---------------------------------------------
 # Ball Detection
@@ -235,18 +264,20 @@ def shade_check(lst_ball_images_and_boxes):
     return lst_ball_images_and_boxes
 
 #->
-def convert_to_binary_img_white(img):
-    '''
-    gets an rgb image
-    return grayscaled image (binary values 0 or 255)
-    '''
-    mask = img[:, :, 0] + img[:, :, 1] + img[:, :, 2] > 550
+def convert_to_binary_img_white(img , thresh):
+    rows, cols = img.shape[:2]
+    img_RGB = img.copy()
+    img = cv2.cvtColor(img_RGB, cv2.COLOR_BGR2GRAY)
+    for i in range(rows):
+        for j in range(cols):
+            sum_pixel = int(img_RGB[i, j][0]) + int(img_RGB[i, j][1]) + int(img_RGB[i, j][2])
+            if sum_pixel >= thresh:
+                img[i, j] = 255
+            else:
+                img[i, j] = 0
 
-    out = np.zeros(img.shape[0:2])
+    return img
 
-    out[mask] = 255
-
-    return out
     
 #->
 def convert_to_binary_img_black(img):
@@ -263,23 +294,66 @@ def convert_to_binary_img_black(img):
     return out
 
 #->
+
+def calc_threshold(lst_ball_images_and_boxes):
+    whites = []
+    for ball_img in lst_ball_images_and_boxes:
+        ball_im = cv2.cvtColor(ball_img[0], cv2.COLOR_BGR2GRAY)
+        whites.append(ball_im[:,:].sum())
+
+    most = max(whites)
+    index_im = whites.index(most)
+
+    white_im = lst_ball_images_and_boxes[index_im][0]
+    width_w , height_w = white_im.shape[0:2] 
+
+    plt.imshow(white_im)
+    plt.show()
+
+    thresh_im =  white_im[int((width_w//2)-3) : int((width_w//2)+3) , int((height_w//2)-3) : int((height_w//2)+3)]
+    plt.imshow(thresh_im)
+    plt.show()
+
+    min_thresh = math.inf
+    for i in range(6):
+        for j in range(6):
+            if (int(thresh_im[i, j][0]) + int(thresh_im[i, j][1]) + int(thresh_im[i, j][2])) < min_thresh:
+                min_thresh = int(thresh_im[i, j][0]) + int(thresh_im[i, j][1]) + int(thresh_im[i, j][2])
+
+    
+    print(min_thresh)
+    return min_thresh
+
+
 def striped_full_or_white(lst_ball_images_and_boxes, lst_stripped_balls, lst_full_balls, black_ball):
     white_ball = (0, 0)
     count_stripped = 0
     count_full = 0
     balls_white_value = []
+    thresh = calc_threshold(lst_ball_images_and_boxes)
         
     i = 0
     for ball_img in lst_ball_images_and_boxes:
-        bi_img = convert_to_binary_img_white(ball_img[0])  # only black and white
-        balls_white_value.append((np.sum(bi_img), i))
-        i += 1
+        bi_img = convert_to_binary_img_white(ball_img[0],thresh)  # only black and white
 
-    balls_white_value.sort(key=lambda x: x[0])
+        # cv2.imshow('binary Image (Weighted)', ball_img[0])
+        # cv2.waitKey(0)
+        # cv2.destroyAllWindows()
+        # cv2.imshow('binary Image (Weighted)', bi_img)
+        # cv2.waitKey(0)
+        # cv2.destroyAllWindows()
+        
+        balls_white_value.append(int(np.sum(bi_img)))
+        
 
-    max_white = balls_white_value[-1][0]
-    third_max = balls_white_value[-3][0]
-    min_white = balls_white_value[0][0]
+    copy_whites = copy.deepcopy(balls_white_value)
+    copy_whites.sort(key=lambda x: x)
+
+    print("whites list   " , copy_whites)
+
+    max_white = copy_whites[-1]
+    third_max = copy_whites[-3]
+    min_white = copy_whites[0]
     if third_max < (max_white + min_white) / 2:
         third_max = max_white
     mid = (third_max + min_white) / 2 
@@ -289,29 +363,27 @@ def striped_full_or_white(lst_ball_images_and_boxes, lst_stripped_balls, lst_ful
         center = find_center_box(ball_box)
         im = lst_ball_images_and_boxes[j][0]
 
-        if balls_white_value[j][0] >= max_white:
+        if balls_white_value[j] >= max_white:
             white_ball = center
-            print("sum_white: ", balls_white_value[j][0], "type: white")
+            print("sum_white: ", balls_white_value[j], "type: white")
 
-        elif mid <= balls_white_value[j][0] < max_white:
+        elif mid <= balls_white_value[j] < max_white:
             lst_stripped_balls[count_stripped] = center
             count_stripped += 1
-            print("sum_white: ", balls_white_value[j][0], "type: stripped", "center: ", center)
+            print("sum_white: ", balls_white_value[j], "type: stripped", "center: ", center)
 
         elif center != black_ball:
             lst_full_balls[count_full] = center
             count_full += 1
-            print("sum_white: ", balls_white_value[j][0], "type: full", "center: ", center)
+            print("sum_white: ", balls_white_value[j], "type: full", "center: ", center)
 
 
-        # cv2.imshow('binary Image (Weighted)', bi_img)
-        # cv2.waitKey(0)
-        # cv2.destroyAllWindows()
         cv2.imshow('binary Image (Weighted)', im)
         cv2.waitKey(0)
         cv2.destroyAllWindows()
-    return lst_stripped_balls, lst_full_balls, white_ball
+        
 
+    return lst_stripped_balls, lst_full_balls, white_ball
 # ->
 def detect_black(lst_ball_images):
     min_white = 100000000
@@ -334,7 +406,7 @@ def detect_black(lst_ball_images):
 
 def create_lst_balls():
     lst_ball_types = []
-    for i in range(1, 10):
+    for i in range(0, 20):
         lst_ball_types.append((0, 0))
     return lst_ball_types
 
@@ -388,12 +460,14 @@ def main():
     # cv2.destroyAllWindows()
 
     corners_time = time.time()
-    corners = corners_detection(copy.deepcopy(src_img))
+    corners1 = corners_detection(copy.deepcopy(src_img))
+    image = straighten_image(copy.deepcopy(src_img) , corners1)
+    corners = corners_detection(image)
     end_corners_time = time.time()
     print(f'find corners time: {end_corners_time - corners_time:.2f} seconds')
 
     trian_time = time.time()
-    stretched_img = four_point_perspective_transformation(src_img, corners)
+    s_img = crop_image(image, corners)
     end_trian_time = time.time()  
     print(f'triangulation time: {end_trian_time- trian_time:.2f} seconds')
 
@@ -404,7 +478,7 @@ def main():
 
 
     detect_balls_time = time.time()
-    ball_detected = ball_detection(stretched_img, model)
+    ball_detected = ball_detection(s_img, model)
     print("ball detection: ", ball_detected)
     end_ball_detect_time = time.time()  
     print(f'ball detect time: {end_ball_detect_time - detect_balls_time:.2f} seconds')
@@ -412,8 +486,6 @@ def main():
     end_tot_time = time.time()
     print(f'total algorithem time: {end_tot_time - tot_time:.2f} seconds')
     return ball_lst_from_pixel_to_cm(ball_detected)
-
-    
 
 
 

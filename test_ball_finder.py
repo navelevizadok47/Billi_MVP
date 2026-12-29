@@ -20,7 +20,7 @@ SCREEN_HEIGHT = TABLE_HEIGHT * 4
 
 
 def remove_no_green_pixels(img):
-    mask = (img[:, :, 1] > 150) & (img[:, :, 0] > 60) & (img[:, :, 2] > 80) & (img[:, :, 2] < 150)
+    mask = (img[:, :, 1] > 160) & (img[:, :, 0] > 60) & (img[:, :, 2] > 80) & (img[:, :, 2] < 150)
     out = np.zeros(img.shape[0:3], dtype=int)
     out[mask] = 255
     
@@ -35,11 +35,11 @@ def preProcessing(imgGray):
     img_uint8 = imgGray.astype(np.uint8)
     imgGray = cv2.cvtColor(img_uint8, cv2.COLOR_BGR2GRAY)
     # 2 - Denoise image
-    imgBlur = cv2.fastNlMeansDenoising(imgGray, h=50)
-    imgBlur2 = cv2.GaussianBlur(imgGray,(5,5),1)  # another way of denoising
+    # imgBlur = cv2.fastNlMeansDenoising(imgGray, h=100)
+    imgBlur2 = cv2.GaussianBlur(imgGray,(15,15),1)  # another way of denoising
 
     # 3 - Removing unnecessary details such as writing
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (50, 50))
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (50,50))
     morph = cv2.morphologyEx(imgBlur2, cv2.MORPH_CLOSE, kernel, iterations=3)
 
     # 4 - Edge detection using canny
@@ -84,53 +84,6 @@ def cornerDetector(img):
                 maxArea = area
     return corners
 
-def sortCorners(corners):
-    """ A function used to reorder the corners point to
-        match the exact order required for the wrapper function.
-
-        Parameters: corners (array): corners of the paper
-        Returns: sortedCorners(array): returns sortedd array of corners pixel points
-    """
-    # Just reshaping before manuplations
-    corners = corners.reshape((4, 2))
-    # create empty new corners
-    sortedCorners = np.zeros((4, 1, 2), np.int32)
-    # sum each corner width + height => smallest is at the top left[0,0]
-    # biggest will be bottom right [width, height]
-    # we want to make the corner like this order [[0, 0], [width, 0], [0, height], [width, height]]
-    add = corners.sum(1)
-    # smallest
-    sortedCorners[0] = corners[np.argmin(add)]
-    # biggest
-    sortedCorners[3] = corners[np.argmax(add)]
-    # The difference between width - height for the remaining points:
-    #  if the result (height - width) is negative(minimum) => will be at [width, 0]
-    #  if the result (height - width) is positive(maximum) => will be at [0, height]
-    diff = np.diff(corners, axis=1)
-    sortedCorners[1] = corners[np.argmin(diff)]
-    sortedCorners[2] = corners[np.argmax(diff)]
-
-    return sortedCorners
-
-def warper(img, corners, width, height):
-    """ A function used to transform the document into fully flat in x and y directions.
-
-        Parameter: img (matrix): matrix image
-        Parameter: corners (array): corners of the paper
-
-        Returns: corners(array): fully flat in x and y image
-    """
-    # Calling sort corner to satisfy wrapper function
-    corners = sortCorners(corners)
-    # set the points
-    points1 = np.float32(corners)
-    points2 = np.float32([[0, 0], [width, 0], [0, height], [width, height]])
-    # Wrapper transform computer transform matrix
-    matrix = cv2.getPerspectiveTransform(points1, points2)
-    # result
-    result = cv2.warpPerspective(img, matrix, (width, height))
-    return result
-
 #->
 def binary_kernel(img):
     '''
@@ -166,8 +119,6 @@ def crop_image(image, corners):
     # Crop image    
     image = image_arr[corners[0][1]:corners[2][1],corners[0][0]:corners[1][0]]
 
-    plt.imshow(image)
-    plt.show() 
     # Convert array to image
     # image1 = Image.fromarray(image_arr)
  
@@ -198,17 +149,24 @@ def corners_detection(img):
     # Reading input images
     new_img = remove_no_green_pixels(img)
     img = binary_kernel(new_img)
+    plt.imshow(img)
+    plt.show() 
     # resizing image (for better quality)
-    img = cv2.resize(img, (width, height))
+    # img = cv2.resize(img, (width, height))
     # Process image before detecting
     processedImg = preProcessing(img)
+
+    plt.imshow(processedImg)
+    plt.show() 
 
     # Get corners points
     corners = cornerDetector(processedImg)
     corners = format_corners(corners)
     for corner in corners:
-        cv2.circle(image, (corner[0], corner[1]), 2, (0, 255, 0), 10)
+        cv2.circle(image, (corner[0], corner[1]), 2, (0, 255, 0), 20)
 
+    plt.imshow(image)
+    plt.show() 
 
     return sort_corners(corners)
 
@@ -245,7 +203,7 @@ def detects_center_balls(image):  #parametrs of hough circles can change to dete
 
 
 
-image = cv2.imread("imaegs\\poc_table2.jpg")
+image = cv2.imread("imaegs\\MVP_test (1).png")
 
 corners = corners_detection(copy.deepcopy(image))
 
