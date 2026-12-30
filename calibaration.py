@@ -172,7 +172,7 @@ def camera_target_and_white_cor(image,hit_d):
 def align(hit_cam_cor, white_cam_cor):
     if  -0.2<white_cam_cor[0]<0.2 and -0.2<hit_cam_cor[0]< 0.2:
         return ("good",0)
-
+    
     if white_cam_cor[0] < 0:
         return ("Left", abs(white_cam_cor[0]))
     
