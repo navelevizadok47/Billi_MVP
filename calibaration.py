@@ -9,8 +9,9 @@ import matplotlib.image as mpimg
 
 # a_iphone_from_paper_cali = 1046 #need to calibrate the camera first to find a !!!
 A = 712.5 #from the calibration (Z*L/W)
-THETA = math.degrees(math.atan(850/712.5)) #the angle of the camera from the perpendicular to the ground "arctan(y_h / a) = arctan(195/712.5)"
-H = 7.1 #the hight of the camera from the ground 
+y_h = 960/2 - 255
+THETA = math.atan(y_h/A) #the angle of the camera from the perpendicular to the ground "arctan(y_h / a) = arctan(195/712.5)"
+H = 6.5 #the hight of the camera from the ground 
 Ball_Radius = 3  # the radius of the ball
 
 # W = 8
@@ -116,8 +117,6 @@ def detects_center_balls(image):  #parametrs of hough circles can change to dete
 def calibrated_centers_with_good_radius(image):
     centers = detects_center_balls(image)
     calibrated_centers = []
-    filtered_centers = []
-    Ball_Radius = 2.5  # the radius of the ball
     for center in centers:
         x_im_center = center[0] - 1280/2
         y_im_center = 960/2 - center[1]
@@ -132,11 +131,11 @@ def calibrated_centers_with_good_radius(image):
         z_edge = (A*(Ball_Radius-H)*math.cos(THETA) - y_im_edge*(H-Ball_Radius)*math.sin(THETA))/(y_im_edge*math.cos(THETA) - A*math.sin(THETA))
         x_edge = (x_im_edge *((H-Ball_Radius)*math.sin(THETA) + math.cos(THETA)*z_edge))/A
 
-        if (Ball_Radius - 0.5) <= euclidean((x_center, z_center), (x_edge, z_edge)) <= (Ball_Radius + 0.5) and  400 < x_im_center < 1000:
-            filtered_centers.append(center)
-            calibrated_centers.append((float(x_center), float(-z_center)))
+# (Ball_Radius - 0.5) <= euclidean((x_center, z_center), (x_edge, z_edge)) <= (Ball_Radius + 0.5) and
+        if   400 < (x_im_center + 1280/2) < 1000:
+            calibrated_centers.append(((x_center),(z_center)))
 
-    return calibrated_centers , filtered_centers
+    return calibrated_centers
 
 
 def find_white_center_camera(calibrated_centers):
@@ -186,15 +185,15 @@ def align(hit_cam_cor, white_cam_cor):
 
      
 def test_cali(img):
-    cal , fil = calibrated_centers_with_good_radius(img)
+    cal = calibrated_centers_with_good_radius(img)
 
-    for cen in fil:
-        cv2.circle(img, (cen[0], cen[1]), cen[2], (0, 255, 0), 4)
-        cv2.rectangle(img, (cen[0] - 5, cen[1] - 5), (cen[0] + 5, cen[1] + 5), (0, 128, 255), -1)
+    # for cen in cal:
+    #     cv2.circle(img, (cen[0], cen[1]), cen[2], (0, 255, 0), 4)
+    #     cv2.rectangle(img, (cen[0] - 5, cen[1] - 5), (cen[0] + 5, cen[1] + 5), (0, 128, 255), -1)
 
     
-    plt.imshow(img)
-    plt.show() 
+    # plt.imshow(img)
+    # plt.show() 
     
     print("________________")
     print(cal)
@@ -236,8 +235,6 @@ def test_cali(img):
 # if __name__ == '__main__':
 #     main()
 
-img = cv2.imread("imaegs\\15cm_dis.jpg")
-plt.imshow(img)
-plt.show() 
+img = cv2.imread("imaegs\\test_on_robot.jpg")
 test_cali(img)
 
