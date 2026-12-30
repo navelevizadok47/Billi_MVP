@@ -170,7 +170,6 @@ def corners_detection(img):
 
     return sort_corners(corners)
 
-
 def detects_center_balls(image):  #parametrs of hough circles can change to detect the balls better
     arr = np.asarray(image)
     gray = cv2.cvtColor(arr, cv2.COLOR_BGR2GRAY) 
