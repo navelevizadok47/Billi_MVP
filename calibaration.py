@@ -5,13 +5,15 @@ import math
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.image as mpimg
+import copy
+
 
 
 # a_iphone_from_paper_cali = 1046 #need to calibrate the camera first to find a !!!
-A = 712.5 #from the calibration (Z*L/W)
-y_h = 960/2 - 255
-THETA = math.atan(y_h/A) #the angle of the camera from the perpendicular to the ground "arctan(y_h / a) = arctan(195/712.5)"
-H = 6.5 #the hight of the camera from the ground 
+A = 1300 #from the calibration (Z*L/W)
+y_h = 960/2 - 105
+THETA = math.atan(y_h/A) - 0.04  #the angle of the camera from the perpendicular to the ground "arctan(y_h / a) = arctan(195/712.5)"
+H = 8 #the hight of the camera from the ground 
 Ball_Radius = 3  # the radius of the ball
 
 # W = 8
@@ -26,7 +28,7 @@ Ball_Radius = 3  # the radius of the ball
     # y2 = 1280/2 - ??
     # y = 2.5 (the radius of the ball)
     # a = a from the calibration (Z*L/W)
-    # theta = the angle of the camera from the perpendicular to the ground
+    # theta = math.atan(y_h/A)     the angle of the camera from the perpendicular to the ground
     # h = the hight of the camera from the ground 
 
     # z_close = (A*(y-H)*math.cos(THETA) - y1*(H-y)*math.sin(THETA))/(y1*math.cos(THETA) - A*math.sin(THETA))
@@ -94,10 +96,12 @@ def detects_center_balls(image):  #parametrs of hough circles can change to dete
 
     imgBlur = cv2.fastNlMeansDenoising(gray, h=10)
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-    morph = cv2.morphologyEx(imgBlur, cv2.MORPH_CLOSE, kernel, iterations=5)
+    morph = cv2.morphologyEx(imgBlur, cv2.MORPH_CLOSE, kernel, iterations=1)
 
-    circles = cv2.HoughCircles(morph, cv2.HOUGH_GRADIENT, dp=0.8, minDist=70,
-                               param1=60, param2=40, minRadius=50, maxRadius=500)
+
+
+    circles = cv2.HoughCircles(morph, cv2.HOUGH_GRADIENT, dp= 0.8 , minDist=50,
+                               param1=40, param2=50, minRadius=20, maxRadius=500)
 
     centers = []
     if circles is not None:
@@ -117,11 +121,12 @@ def detects_center_balls(image):  #parametrs of hough circles can change to dete
 def calibrated_centers_with_good_radius(image):
     centers = detects_center_balls(image)
     calibrated_centers = []
+    good_centers = []
     for center in centers:
         x_im_center = center[0] - 1280/2
         y_im_center = 960/2 - center[1]
         x_im_edge = center[0] + center[2] - 1280/2
-        y_im_edge = 960/2 - center[1] - center[2]
+        y_im_edge = y_im_center
 
     
         z_center = (A*(Ball_Radius-H)*math.cos(THETA) - y_im_center*(H-Ball_Radius)*math.sin(THETA))/(y_im_center*math.cos(THETA) - A*math.sin(THETA))
@@ -131,11 +136,14 @@ def calibrated_centers_with_good_radius(image):
         z_edge = (A*(Ball_Radius-H)*math.cos(THETA) - y_im_edge*(H-Ball_Radius)*math.sin(THETA))/(y_im_edge*math.cos(THETA) - A*math.sin(THETA))
         x_edge = (x_im_edge *((H-Ball_Radius)*math.sin(THETA) + math.cos(THETA)*z_edge))/A
 
-# (Ball_Radius - 0.5) <= euclidean((x_center, z_center), (x_edge, z_edge)) <= (Ball_Radius + 0.5) and
-        if   400 < (x_im_center + 1280/2) < 1000:
-            calibrated_centers.append(((x_center),(z_center)))
 
-    return calibrated_centers
+        r = math.sqrt((x_center - x_edge)**2 + (z_center - z_edge)**2)
+        
+        if 400 < (x_im_center + 1280/2) < 1000  and    (Ball_Radius - 1) <= r <= (Ball_Radius + 1) and z_center > 0 :
+            calibrated_centers.append((float(x_center),float(z_center),r))
+            good_centers.append(center)
+
+    return calibrated_centers, good_centers
 
 
 def find_white_center_camera(calibrated_centers):
@@ -172,7 +180,7 @@ def camera_target_and_white_cor(image,hit_d):
 def align(hit_cam_cor, white_cam_cor):
     if  -0.2<white_cam_cor[0]<0.2 and -0.2<hit_cam_cor[0]< 0.2:
         return ("good",0)
-    
+
     if white_cam_cor[0] < 0:
         return ("Left", abs(white_cam_cor[0]))
     
@@ -185,56 +193,60 @@ def align(hit_cam_cor, white_cam_cor):
 
      
 def test_cali(img):
-    cal = calibrated_centers_with_good_radius(img)
+    image = copy.deepcopy(img)
+    cal , good_centers = calibrated_centers_with_good_radius(img)
 
-    # for cen in cal:
-    #     cv2.circle(img, (cen[0], cen[1]), cen[2], (0, 255, 0), 4)
-    #     cv2.rectangle(img, (cen[0] - 5, cen[1] - 5), (cen[0] + 5, cen[1] + 5), (0, 128, 255), -1)
+    for cen in good_centers:
+        cv2.circle(image, (cen[0], cen[1]), cen[2], (0, 255, 0), 4)
+        cv2.rectangle(image, (cen[0] - 5, cen[1] - 5), (cen[0] + 5, cen[1] + 5), (0, 128, 255), -1)
 
+    for calied in cal:
+        print(calied)
+
+    print (math.sqrt((cal[0][0] - cal[1][0])**2 + (cal[0][1] - cal[1][1])**2))
+
+    plt.imshow(image)
+    plt.show() 
     
-    # plt.imshow(img)
-    # plt.show() 
-    
-    print("________________")
-    print(cal)
 
 
-# def main():
-
-#     target_gefen_cor = (0,0)
-#     hole_gefen_cor = (0,0)          #add from gefen's function 
-#     white_gefen_cor = (0,0)
+def main():
 
 
-#     "stages:"
-#     "1. calibrate from img to real life and filter unnecessary circels"
-#     "2. calculate hit cordinates in gefen's"
-#     "3. convert hit gefen's cordinates to hit camera cordinates"
-#     "4. align"
+    target_gefen_cor = (0,0)
+    hole_gefen_cor = (0,0)          #add from gefen's function 
+    white_gefen_cor = (0,0)
 
 
-#     "1:"
-#     hit_d = euclidean(target_gefen_cor, white_gefen_cor)
-#     white_cam_cor, target_cam_cor = camera_target_and_white_cor(img, hit_d)
+    "stages:"
+    "1. calibrate from img to real life and filter unnecessary circels"
+    "2. calculate hit cordinates in gefen's"
+    "3. convert hit gefen's cordinates to hit camera cordinates"
+    "4. align"
 
 
-#     "2:"
-#     hit_gefen_cor = calculate_target_in_gefen_cordinates(target_gefen_cor, hole_gefen_cor)
+    "1:"
+    hit_d = euclidean(target_gefen_cor, white_gefen_cor)
+    white_cam_cor, target_cam_cor = camera_target_and_white_cor(img, hit_d)
 
 
-#     "3:"
-#     M = matrix_change_from_gefen_to_camera(white_gefen_cor, white_cam_cor, hit_gefen_cor, target_cam_cor)
-#     hit_cam_cor = np.dot(M, hit_gefen_cor)
+    "2:"
+    hit_gefen_cor = calculate_target_in_gefen_cordinates(target_gefen_cor, hole_gefen_cor)
 
 
-#     "4: align"
-#     command = align(hit_cam_cor, white_cam_cor)
-#     "call_shchori_function(command)"
+    "3:"
+    M = matrix_change_from_gefen_to_camera(white_gefen_cor, white_cam_cor, hit_gefen_cor, target_cam_cor)
+    hit_cam_cor = np.dot(M, hit_gefen_cor)
+
+
+    "4: align"
+    command = align(hit_cam_cor, white_cam_cor)
+    "call_shchori_function(command)"
     
     
 # if __name__ == '__main__':
 #     main()
 
-img = cv2.imread("imaegs\\test_on_robot.jpg")
+img = cv2.imread("imaegs\\white 4' brown 30.jpg")
 test_cali(img)
 
