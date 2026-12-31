@@ -9,17 +9,6 @@ import copy
 
 
 
-# a_iphone_from_paper_cali = 1046 #need to calibrate the camera first to find a !!!
-A = 1300 #from the calibration (Z*L/W)
-y_h = 960/2 - 105
-THETA = math.atan(y_h/A) - 0.04  #the angle of the camera from the perpendicular to the ground "arctan(y_h / a) = arctan(195/712.5)"
-H = 8 #the hight of the camera from the ground 
-Ball_Radius = 3  # the radius of the ball
-
-# W = 8
-# Z = 15
-# L = 380
-
 #def calibration_general():
     # yh = 1280/2 - ??       the horizontal line in the image
     # x1 = ?? - 960/2
@@ -50,25 +39,29 @@ def calculate_target_in_gefen_cordinates(target_g_cor: tuple, hole_g_cor: tuple)
     x_hole_g = hole_g_cor[0]
     y_hole_g = hole_g_cor[1]
 
-    m = (y_hole_g - y_target_g)/(x_hole_g - x_target_g)
-    y0 = y_target_g - m*x_target_g
-    a = m**2 + 1
-    b = -2*y_target_g*m -2*m*y0 - 2*x_target_g
-    c = y_target_g**2 + y0**2 + x_target_g**2 - 2*y0*y_target_g - 4*Ball_Radius**2
-    delta = b**2 - 4*a*c
-    x_wanted_1 = (-b + math.sqrt(delta))/(2*a)
-    x_wanted_2 = (-b - math.sqrt(delta))/(2*a)
-    y_wanted_1 = m*x_wanted_1 + y0
-    y_wanted_2 = m*x_wanted_2 + y0
-    d1 = euclidean((x_wanted_1, y_wanted_1), (x_hole_g, y_hole_g))
-    d2 = euclidean((x_wanted_2, y_wanted_2), (x_hole_g, y_hole_g))
-    if d1 > d2:
-        return (x_wanted_1, y_wanted_1)
+    if x_hole_g == x_target_g:
+        return (x_target_g, y_target_g + 2*Ball_Radius)
     else:
-        return (x_wanted_2, y_wanted_2)
+        m = (y_hole_g - y_target_g)/(x_hole_g - x_target_g)
+        y0 = y_target_g - m*x_target_g
+        a = m**2 + 1
+        b = -2*y_target_g*m -2*m*y0 - 2*x_target_g
+        c = y_target_g**2 + y0**2 + x_target_g**2 - 2*y0*y_target_g - 4*Ball_Radius**2
+        delta = b**2 - 4*a*c
+        x_wanted_1 = (-b + math.sqrt(delta))/(2*a)
+        x_wanted_2 = (-b - math.sqrt(delta))/(2*a)
+        y_wanted_1 = m*x_wanted_1 + y0
+        y_wanted_2 = m*x_wanted_2 + y0
+        d1 = euclidean((x_wanted_1, y_wanted_1), (x_hole_g, y_hole_g))
+        d2 = euclidean((x_wanted_2, y_wanted_2), (x_hole_g, y_hole_g))
+
+        if d1 > d2:
+            return (x_wanted_1, y_wanted_1)
+        else:
+            return (x_wanted_2, y_wanted_2)
 
 
-def matrix_change_from_gefen_to_camera(white_gefen_cor: tuple, white_cam_cor: tuple, target_gefen_cor: tuple, target_cam_cor: tuple):
+def matrix_and_vec_change_from_gefen_to_camera(white_gefen_cor: tuple, white_cam_cor: tuple, target_gefen_cor: tuple, target_cam_cor: tuple):
     x_w_g = white_gefen_cor[0]
     y_w_g = white_gefen_cor[1]
 
@@ -81,18 +74,25 @@ def matrix_change_from_gefen_to_camera(white_gefen_cor: tuple, white_cam_cor: tu
     x_t_c = target_cam_cor[0]
     y_t_c = target_cam_cor[1]
 
-    b = (x_w_g * x_t_c - x_w_c * x_t_g)/(y_w_c * x_t_c - y_t_c * x_w_c)
-    a = (x_t_g - b * y_t_c)/x_t_c
+    dif_x_g = x_w_g - x_t_g
+    dif_y_g = y_w_g - y_t_g
+    dif_x_c = x_w_c - x_t_c
+    dif_y_c = y_w_c - y_t_c
 
-    d = (y_w_g * x_t_c - x_w_c * y_t_g)/(y_w_c * x_t_c - y_t_c * x_w_c)
-    c = (y_t_g - d * y_t_c)/x_t_c
+    phi = math.atan2(dif_y_g*dif_x_c - dif_x_g*dif_y_c , dif_x_g*dif_x_c + dif_y_g*dif_y_c)
 
-    return np.array([[a, b], [c, d]])
+    a = x_w_c - x_w_g*math.cos(phi) - y_w_g*math.sin(phi)
+    b = y_w_c - y_w_g*math.cos(phi) + x_w_g*math.sin(phi)
+
+
+
+    return np.array([[math.cos(phi), math.sin(phi)], [-math.sin(phi), math.cos(phi)]]) , np.array([a,b])
     
 
 def detects_center_balls(image):  #parametrs of hough circles can change to detect the balls better
-    arr = np.asarray(image)
-    gray = cv2.cvtColor(arr, cv2.COLOR_BGR2GRAY) 
+    im = copy.deepcopy(image)
+    present =  copy.deepcopy(image)
+    gray = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY) 
 
     imgBlur = cv2.fastNlMeansDenoising(gray, h=10)
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
@@ -101,7 +101,7 @@ def detects_center_balls(image):  #parametrs of hough circles can change to dete
 
 
     circles = cv2.HoughCircles(morph, cv2.HOUGH_GRADIENT, dp= 0.8 , minDist=50,
-                               param1=40, param2=50, minRadius=20, maxRadius=500)
+                               param1=30, param2=50, minRadius=20, maxRadius=500)
 
     centers = []
     if circles is not None:
@@ -109,12 +109,9 @@ def detects_center_balls(image):  #parametrs of hough circles can change to dete
         for (x, y, r) in circles:
             centers.append((x, y, r))
 
-            cv2.circle(image, (x, y), r, (0, 255, 0), 4)
-            cv2.rectangle(image, (x - 5, y - 5), (x + 5, y + 5), (0, 128, 255), -1)
+            # cv2.circle(present, (x, y), r, (0, 255, 0), 4)
+            # cv2.rectangle(present, (x - 5, y - 5), (x + 5, y + 5), (0, 128, 255), -1)
 
-    
-    plt.imshow(image)
-    plt.show() 
     return centers
 
 
@@ -143,7 +140,16 @@ def calibrated_centers_with_good_radius(image):
             calibrated_centers.append((float(x_center),float(z_center),r))
             good_centers.append(center)
 
-    return calibrated_centers, good_centers
+
+    for center in good_centers:
+        cv2.circle(image, (center[0], center[1]), center[2], (0, 255, 0), 4)
+        cv2.rectangle(image, (center[0] - 5, center[1] - 5), (center[0] + 5, center[1] + 5), (0, 128, 255), -1)
+
+    plt.imshow(image)
+    plt.show() 
+    
+
+    return calibrated_centers
 
 
 def find_white_center_camera(calibrated_centers):
@@ -154,42 +160,63 @@ def find_white_center_camera(calibrated_centers):
             min = distance
             white_center = center
 
+    print("white:   " , white_center)
     return white_center
 
 
 def find_target_center_camera(calibrated_centers, white_center,hit_d):
+    dif_min = float('inf')
     target_center = (float('inf'),float('inf'))
     for center in calibrated_centers:
         distance = euclidean(center, white_center)
-        if hit_d - 1 < distance < hit_d + 1:
+        if abs(distance - hit_d) == dif_min:
             if abs(center[0]) < abs(target_center[0]):
                 target_center = center
+                dis = distance 
+                dif_min = abs(distance - hit_d)
+    
+        if abs(distance - hit_d) < dif_min :
+            target_center = center
+            dis = distance 
+            dif_min = abs(distance - hit_d)
 
+    print("target:   " , target_center)
+    print("distance:   " , dis )
     return target_center
 
 
 def camera_target_and_white_cor(image,hit_d):
-    centers = detects_center_balls(image)
-    calibrated_centers = calibrated_centers_with_good_radius(centers)
+    calibrated_centers = calibrated_centers_with_good_radius(image)
     white_center = find_white_center_camera(calibrated_centers)
     target_center = find_target_center_camera(calibrated_centers, white_center, hit_d)
-
     return white_center, target_center
 
 
 def align(hit_cam_cor, white_cam_cor):
-    if  -0.2<white_cam_cor[0]<0.2 and -0.2<hit_cam_cor[0]< 0.2:
-        return ("good",0)
 
-    if white_cam_cor[0] < 0:
-        return ("Left", abs(white_cam_cor[0]))
-    
-    if white_cam_cor[0] > 0 :
-        return ("Right", white_cam_cor[0])
+    move = [0.0, 0.0, 0.0]
+    eff_white = (white_cam_cor[0] - X_OFFSET,  white_cam_cor[1] - WHITE_Z)
+    eff_hit = (hit_cam_cor[0] - X_OFFSET, hit_cam_cor[1])
 
-    if white_cam_cor[0] == 0 and hit_cam_cor[0] != 0:
-        theta = math.atan(hit_cam_cor[0], hit_cam_cor[1] - white_cam_cor[1])
-        return ("Turn", theta)
+
+    "right or left"
+    if abs(eff_white[0]) > ACCURACY :
+        move[0] = round(eff_white[0],2)
+
+
+    "forward or backwards"
+    if abs(eff_white[1]) > ACCURACY :
+        move[1] = round(eff_white[1],2)
+
+
+    "clockwise or counter clockwise"
+    if white_cam_cor[0] != hit_cam_cor[0] :
+        theta = math.degrees(math.atan2( hit_cam_cor[0] - white_cam_cor[0], hit_cam_cor[1] - white_cam_cor[1]))
+        if abs(theta) > ACURRACY_ANGLE:
+            move[2] = round(theta,2)
+
+    print(move)
+    return move
 
      
 def test_cali(img):
@@ -209,13 +236,24 @@ def test_cali(img):
     plt.show() 
     
 
+# a_iphone_from_paper_cali = 1046 #need to calibrate the camera first to find a !!!
+A = 1300 #from the calibration (Z*L/W)
+y_h = 960/2 - 270
+THETA = math.atan(y_h/A) - 0.012  #the angle of the camera from the perpendicular to the ground "arctan(y_h / a) = arctan(195/712.5)"
+H = 8 #the hight of the camera from the ground 
+Ball_Radius = 3  # the radius of the ball
+ACCURACY = 0.5
+ACURRACY_ANGLE = 2 #degrees
+WHITE_Z = 18
+X_OFFSET = 0
 
 def main():
 
+    img = cv2.imread("imaegs\\13 cm - .jpg")
 
-    target_gefen_cor = (0,0)
+    target_gefen_cor = (0,20)
     hole_gefen_cor = (0,0)          #add from gefen's function 
-    white_gefen_cor = (0,0)
+    white_gefen_cor = (0,33)
 
 
     "stages:"
@@ -235,18 +273,18 @@ def main():
 
 
     "3:"
-    M = matrix_change_from_gefen_to_camera(white_gefen_cor, white_cam_cor, hit_gefen_cor, target_cam_cor)
-    hit_cam_cor = np.dot(M, hit_gefen_cor)
+    M , vec = matrix_and_vec_change_from_gefen_to_camera(white_gefen_cor, white_cam_cor, hit_gefen_cor, target_cam_cor)
+    hit_cam_cor = np.dot(M, hit_gefen_cor) + vec
 
 
     "4: align"
     command = align(hit_cam_cor, white_cam_cor)
     "call_shchori_function(command)"
     
-    
-# if __name__ == '__main__':
-#     main()
+    return
 
-img = cv2.imread("imaegs\\white 4' brown 30.jpg")
-test_cali(img)
+if __name__ == '__main__':
+    main()
+
+
 

@@ -13,6 +13,8 @@ SCREEN_WIDTH = TABLE_WIDTH * 4
 SCREEN_HEIGHT = TABLE_HEIGHT * 4
 
 CORNER_OFFSETS = [(53, -45), (-46, -45), (46, 48), (-53, 48)]
+# CORNER_OFFSETS = [(20, -40), (-16, -50), (26, 53), (-23, 43)]    אחרי שהזזתי את הטאגים
+
 
 # ---------------------------------------------
 # Image Transformation
@@ -182,7 +184,7 @@ def calc_white(img):
 
     for i in range(hsv_img.shape[0]):
         for j in range(hsv_img.shape[1]):
-            if hsv_img[i, j, 2] >= 230 and hsv_img[i, j, 1] <= 100:
+            if hsv_img[i, j, 2] >= 190 and hsv_img[i, j, 1] <= 130:
                 white_pixels_counter += 1
 
     print(white_pixels_counter)
@@ -256,20 +258,17 @@ def main():
     model.set_classes(["billiard ball on green background maybe near other balls"])
     #src_path = input("Enter the source image path: ")
     for i in range(0,7):
-        src_path = ['imaegs\\stri_or_full_test (1).jpg',
-                    'imaegs\\stri_or_full_test (2).jpg',
-                    'imaegs\\stri_or_full_test (3).jpg',
-                    'imaegs\\stri_or_full_test (4).jpg',
-                    'imaegs\\stri_or_full_test (5).jpg',
-                    'imaegs\\stri_or_full_test (7).jpg',
-                    'imaegs\\stri_or_full_test (8).jpg']
+        src_path = ['imaegs\\thresh_test_real (2).jpg',
+'imaegs\\thresh_test_real (3).jpg',
+'imaegs\\thresh_test_real (4).jpg',
+'imaegs\\thresh_test_real (1).jpg']
         
         # print("Enter the source image path: ")
         # src_img = cv2.imread(src_path[int(input())])
         src_img = cv2.imread(src_path[i])
         corners = find_corners(src_img)
         im = four_point_perspective_transformation(src_img, corners)
-        # ball_detected = ball_detection(im, model)
+        ball_detected = ball_detection(im, model)
         # return ball_detected
     return 
 
