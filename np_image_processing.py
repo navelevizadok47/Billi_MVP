@@ -12,7 +12,7 @@ TABLE_HEIGHT = 150  # (cm)
 SCREEN_WIDTH = TABLE_WIDTH * 4
 SCREEN_HEIGHT = TABLE_HEIGHT * 4
 
-CORNER_OFFSETS = [(53, -45), (-46, -45), (-46, 48), (53, 48)]
+CORNER_OFFSETS = [(53, -45), (-46, -45), (46, 48), (-53, 48)]
 
 # ---------------------------------------------
 # Image Transformation
@@ -45,6 +45,29 @@ def straighten_image(image, corners):
     rotated_image = cv2.warpAffine(image, rotation_matrix, (width, height))
     return rotated_image
 
+def rearrange(corners):
+    good_order = [0,0,0,0]
+    for cor in corners:
+        if cor[0][0][1] > 960/2:
+
+            if cor[0][0][0] < 1280/2:
+                good_order[0] = cor
+
+            else:
+                good_order[1] = cor
+
+        else:
+            if cor[0][0][0] < 1280/2:
+                good_order[2] = cor
+
+            else:
+                good_order[3] = cor
+
+
+    return good_order
+
+
+
 def find_corners(image):
     if image is None:
         raise ValueError("Image not loaded. Please check the image path.")
@@ -59,12 +82,14 @@ def find_corners(image):
     detector = cv2.aruco.ArucoDetector(aruco_dict, parameters)
 
     corners, ids, rejected = detector.detectMarkers(gray)
+    corners = rearrange(corners)
     corners_table = []
     for i in range(len(corners)):
         corners_table.append((int(corners[i][0][0][0]) + CORNER_OFFSETS[i][0],
                               int(corners[i][0][0][1]) + CORNER_OFFSETS[i][1]))
 
     return corners_table
+
 
 def crop_image(image, corners):
     image_arr = np.array(image)
@@ -77,12 +102,15 @@ def crop_image(image, corners):
     return image
 
 def four_point_perspective_transformation(src_img, corners):
-    pts1 = np.float32([corners[2], corners[3], corners[1], corners[0]])
+    pts1 = np.float32([corners[3], corners[2], corners[1], corners[0]])
     pts2 = np.float32([[0, 0], [SCREEN_WIDTH, 0], [0, SCREEN_HEIGHT], [SCREEN_WIDTH, SCREEN_HEIGHT]])
 
     M = cv2.getPerspectiveTransform(pts1, pts2)
 
     dst = cv2.warpPerspective(src_img, M, (SCREEN_WIDTH, SCREEN_HEIGHT))
+
+    plt.imshow(dst)
+    plt.show() 
     return dst
 
 # ---------------------------------------------
@@ -227,12 +255,23 @@ def main():
     model = YOLO("yoloe-26n-seg.pt")
     model.set_classes(["billiard ball on green background maybe near other balls"])
     #src_path = input("Enter the source image path: ")
-    src_path = 'imaegs\\pool tags.jpg'
-    src_img = cv2.imread(src_path)
-    corners = find_corners(src_img)
-    im = four_point_perspective_transformation(src_img, corners)
-    ball_detected = ball_detection(im, model)
-    return ball_detected
+    for i in range(0,7):
+        src_path = ['imaegs\\stri_or_full_test (1).jpg',
+                    'imaegs\\stri_or_full_test (2).jpg',
+                    'imaegs\\stri_or_full_test (3).jpg',
+                    'imaegs\\stri_or_full_test (4).jpg',
+                    'imaegs\\stri_or_full_test (5).jpg',
+                    'imaegs\\stri_or_full_test (7).jpg',
+                    'imaegs\\stri_or_full_test (8).jpg']
+        
+        # print("Enter the source image path: ")
+        # src_img = cv2.imread(src_path[int(input())])
+        src_img = cv2.imread(src_path[i])
+        corners = find_corners(src_img)
+        im = four_point_perspective_transformation(src_img, corners)
+        # ball_detected = ball_detection(im, model)
+        # return ball_detected
+    return 
 
 if __name__ == '__main__':
     main()
