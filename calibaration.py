@@ -101,7 +101,7 @@ def detects_center_balls(image):  #parametrs of hough circles can change to dete
 
 
     circles = cv2.HoughCircles(morph, cv2.HOUGH_GRADIENT, dp= 0.8 , minDist=50,
-                               param1=60, param2=60, minRadius=20, maxRadius=500)
+                               param1=40, param2=40, minRadius=20, maxRadius=500)
 
     centers = []
     if circles is not None:
@@ -283,13 +283,17 @@ X_OFFSET = 0
 
 def main():
 
-    get_image()
-    img = cv2.imread("captured_image.jpg")
+    # get_image()
+    image = cv2.imread("imaegs\\13 cm - .jpg")
+    img = cv2.resize(image, (1280, 960), interpolation=cv2.INTER_CUBIC)
 
 
-    target_gefen_cor = (0,12)
+
+
+
+    target_gefen_cor = (14,11)
     hole_gefen_cor = (0,0)          #add from gefen's function 
-    white_gefen_cor = (3,20)
+    white_gefen_cor = (21,35)
 
 
     "stages:"
@@ -302,6 +306,9 @@ def main():
     "1:"
     hit_d = euclidean(target_gefen_cor, white_gefen_cor)
     white_cam_cor, target_cam_cor = camera_target_and_white_cor(img, hit_d)
+    if white_cam_cor == target_cam_cor:
+        eff_white = (white_cam_cor[0] - X_OFFSET,  white_cam_cor[1] - WHITE_Z)
+        return [eff_white[1],eff_white[0],0]
 
 
     "2:"
