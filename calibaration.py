@@ -101,7 +101,7 @@ def detects_center_balls(image):  #parametrs of hough circles can change to dete
 
 
     circles = cv2.HoughCircles(morph, cv2.HOUGH_GRADIENT, dp= 0.8 , minDist=50,
-                               param1=30, param2=50, minRadius=20, maxRadius=500)
+                               param1=60, param2=60, minRadius=20, maxRadius=500)
 
     centers = []
     if circles is not None:
@@ -139,6 +139,7 @@ def calibrated_centers_with_good_radius(image):
         if 400 < (x_im_center + 1280/2) < 1000  and    (Ball_Radius - 1) <= r <= (Ball_Radius + 1) and z_center > 0 :
             calibrated_centers.append((float(x_center),float(z_center),r))
             good_centers.append(center)
+            print((float(x_center),float(z_center),r))
 
 
     for center in good_centers:
@@ -147,6 +148,7 @@ def calibrated_centers_with_good_radius(image):
 
     plt.imshow(image)
     plt.show() 
+    
     
 
     return calibrated_centers
@@ -166,6 +168,7 @@ def find_white_center_camera(calibrated_centers):
 
 def find_target_center_camera(calibrated_centers, white_center,hit_d):
     dif_min = float('inf')
+    dis = 0.0
     target_center = (float('inf'),float('inf'))
     for center in calibrated_centers:
         distance = euclidean(center, white_center)
@@ -176,6 +179,7 @@ def find_target_center_camera(calibrated_centers, white_center,hit_d):
                 dif_min = abs(distance - hit_d)
     
         if abs(distance - hit_d) < dif_min :
+            print(distance)
             target_center = center
             dis = distance 
             dif_min = abs(distance - hit_d)
@@ -199,14 +203,16 @@ def align(hit_cam_cor, white_cam_cor):
     eff_hit = (hit_cam_cor[0] - X_OFFSET, hit_cam_cor[1])
 
 
-    "right or left"
-    if abs(eff_white[0]) > ACCURACY :
-        move[0] = round(eff_white[0],2)
-
-
     "forward or backwards"
     if abs(eff_white[1]) > ACCURACY :
-        move[1] = round(eff_white[1],2)
+        move[0] = round(eff_white[1],2)
+
+
+
+    "right or left"
+    if abs(eff_white[0]) > ACCURACY :
+        move[1] = round(eff_white[0],2)
+
 
 
     "clockwise or counter clockwise"
@@ -234,12 +240,40 @@ def test_cali(img):
 
     plt.imshow(image)
     plt.show() 
+
+
+def capture_image():
+    SERIAL = "10.245.133.50:5000"
+
+    path = "'http://" + SERIAL + "/video_feed"
+    cap = cv2.VideoCapture(path)
+
+    ret, frame = cap.read()
+    cv2.imshow("Capturing",frame)
+
+    cap.release()
+    cv2.destroyAllWindows()
+    return 
+
+def get_image():
+    cam = cv2.VideoCapture(1)
+
+    # Capture one frame
+    ret, frame = cam.read()
+
+    if ret:
+        cv2.imwrite("captured_image.jpg", frame)
+
+    else:
+        print("Failed to capture image.")
+
+    cam.release()
     
 
 # a_iphone_from_paper_cali = 1046 #need to calibrate the camera first to find a !!!
 A = 1300 #from the calibration (Z*L/W)
-y_h = 960/2 - 270
-THETA = math.atan(y_h/A) - 0.012  #the angle of the camera from the perpendicular to the ground "arctan(y_h / a) = arctan(195/712.5)"
+y_h = 960/2 - 260
+THETA = math.atan(y_h/A)   #the angle of the camera from the perpendicular to the ground "arctan(y_h / a) = arctan(195/712.5)"
 H = 8 #the hight of the camera from the ground 
 Ball_Radius = 3  # the radius of the ball
 ACCURACY = 0.5
@@ -249,11 +283,13 @@ X_OFFSET = 0
 
 def main():
 
-    img = cv2.imread("imaegs\\13 cm - .jpg")
+    get_image()
+    img = cv2.imread("captured_image.jpg")
 
-    target_gefen_cor = (0,20)
+
+    target_gefen_cor = (0,12)
     hole_gefen_cor = (0,0)          #add from gefen's function 
-    white_gefen_cor = (0,33)
+    white_gefen_cor = (3,20)
 
 
     "stages:"
